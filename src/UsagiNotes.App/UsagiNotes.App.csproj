@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>UsagiNotes</AssemblyName>
+    <RootNamespace>UsagiNotes.App</RootNamespace>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- WPF owns the HWND. Its DPI mode is established before startup by the manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Usagi.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Usagi Notes</Product>
+    <Description>乌萨奇便签 · 离线桌面手记</Description>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\UsagiNotes.Core\UsagiNotes.Core.csproj" /></ItemGroup>
+</Project>

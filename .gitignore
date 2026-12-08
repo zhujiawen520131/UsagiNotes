@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+dist/
+artifacts/
+*.user
+*.db
+*.db-shm
+*.db-wal
+*.usagibak
+Data/

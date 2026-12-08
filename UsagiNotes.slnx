@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UsagiNotes.App/UsagiNotes.App.csproj" />
+    <Project Path="src/UsagiNotes.Core/UsagiNotes.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UsagiNotes.Checks/UsagiNotes.Checks.csproj" />
+    <Project Path="tests/UsagiNotes.ImeChecks/UsagiNotes.ImeChecks.csproj" />
+  </Folder>
+</Solution>
