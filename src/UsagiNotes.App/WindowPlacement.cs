@@ -12,6 +12,8 @@ namespace UsagiNotes.App;
 
 internal static class WindowPlacement
 {
+    internal static readonly Size EditorMinimum = new(300, 260);
+    internal static readonly Size FoldedSize = new(220, 44);
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { internal int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)]
@@ -28,10 +30,27 @@ internal static class WindowPlacement
         var area = screen.WorkingArea;
         var monitor = MonitorFromPoint(new NativePoint { X = area.Left + area.Width/2, Y = area.Top + area.Height/2 }, 2);
         var scale = GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 ? dpi / 96d : 1;
-        var bounds = CalculateBounds(area, scale, prefs, new Size(620,410));
-        window.MinWidth = Math.Min(620, area.Width / scale);
-        window.MinHeight = Math.Min(410, area.Height / scale);
+        var bounds = CalculateBounds(area, scale, prefs, EditorMinimum);
+        window.MinWidth = Math.Min(EditorMinimum.Width, area.Width / scale);
+        window.MinHeight = Math.Min(EditorMinimum.Height, area.Height / scale);
         SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero, bounds.Left, bounds.Top, bounds.Width, bounds.Height, 0x14);
+    }
+
+    // Anchor the resized window to the current bar/editor rather than its previous monitor.
+    internal static void ResizeAtCurrentPosition(Window window, Size size, Size minimum)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (!GetWindowRect(hwnd, out var old)) return;
+        var area = Forms.Screen.FromHandle(hwnd).WorkingArea;
+        var monitor = MonitorFromPoint(new NativePoint { X = area.Left + area.Width / 2, Y = area.Top + area.Height / 2 }, 2);
+        var scale = GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 ? dpi / 96d : 1;
+        window.MinWidth = Math.Min(minimum.Width, area.Width / scale);
+        window.MinHeight = Math.Min(minimum.Height, area.Height / scale);
+        var width = Math.Min(area.Width, (int)Math.Round(Math.Max(window.MinWidth, size.Width) * scale));
+        var height = Math.Min(area.Height, (int)Math.Round(Math.Max(window.MinHeight, size.Height) * scale));
+        var x = Math.Clamp(old.Left, area.Left, area.Right - width);
+        var y = Math.Clamp(old.Top, area.Top, area.Bottom - height);
+        SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, 0x14);
     }
 
     internal static System.Drawing.Rectangle CalculateBounds(System.Drawing.Rectangle workArea, double scale, Preferences prefs, Size minimum)

@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using UsagiNotes.Core;
@@ -35,6 +36,10 @@ public partial class MainWindow : Window
     private bool exiting;
     private DateOnly lastDay;
     private ReminderAlert? alert;
+    private bool folded;
+    private bool browsing;
+    private readonly WindowChrome editorChrome;
+    private bool Narrow => ActualWidth > 0 && ActualWidth < 620;
 
     public MainWindow(NoteStore store, string home)
     {
@@ -45,6 +50,7 @@ public partial class MainWindow : Window
         if (cards.Count == 0) { var note = new Note(); store.Save(note); cards.Add(new NoteCard(note)); }
         changing = true;
         InitializeComponent();
+        editorChrome = WindowChrome.GetWindowChrome(this);
         changing = false;
         RefreshList();
         UpdateToday();
@@ -61,10 +67,7 @@ public partial class MainWindow : Window
         tray = new Forms.NotifyIcon { Icon = trayIcon, Text = "Usagi Notes · 乌萨奇便签", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowEditor(); };
         SourceInitialized += (_, _) => WindowPlacement.Restore(this, preferences);
-        SizeChanged += (_, _) => {
-            SideColumn.Width = new GridLength(ActualWidth < 760 ? 190 : 245);
-            Sheet.Margin = ActualWidth < 760 ? new Thickness(17, 18, 17, 12) : new Thickness(30, 26, 30, 20);
-        };
+        SizeChanged += (_, _) => UpdateLayoutMode();
         PreviewKeyDown += Shortcut;
         Closing += OnWindowClosing;
         Closed += (_, _) => ReleaseDesktopResources();
@@ -73,7 +76,16 @@ public partial class MainWindow : Window
         clock.Start();
         SystemEvents.PowerModeChanged += PowerChanged;
         SystemEvents.DisplaySettingsChanged += DisplayChanged;
-        ContentRendered += (_, _) => CheckReminders();
+        ContentRendered += FirstRender;
+    }
+
+    private void FirstRender(object? sender, EventArgs e)
+    {
+        ContentRendered -= FirstRender;
+        // On a mixed-DPI desktop WPF can resize once when the initial HWND changes
+        // monitors. Reapply the saved DIP size after WPF adopts the destination DPI.
+        if (!folded) WindowPlacement.Restore(this, preferences);
+        CheckReminders();
     }
 
     private sealed class NoteCard : INotifyPropertyChanged
@@ -122,8 +134,7 @@ public partial class MainWindow : Window
         changing = true;
         current = card;
         dirty = false;
-        EditorRegion.Visibility = card == null ? Visibility.Collapsed : Visibility.Visible;
-        Empty.Visibility = card == null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateLayoutMode();
         if (card != null)
         {
             NoteTitle.Text = card.Note.Title;
@@ -188,7 +199,7 @@ public partial class MainWindow : Window
     private void SelectedNoteChanged(object sender, SelectionChangedEventArgs e)
     {
         if (changing || NoteList.SelectedItem is not NoteCard selected || current == selected) return;
-        if (CanLeave()) OpenCard(selected);
+        if (CanLeave()) { browsing = false; OpenCard(selected); }
         else { changing = true; NoteList.SelectedItem = current; changing = false; }
     }
 
@@ -206,6 +217,7 @@ public partial class MainWindow : Window
             store.Save(note);
             var card = new NoteCard(note);
             cards.Add(card);
+            browsing = false;
             changing = true; SearchNotes.Clear(); changing = false;
             RefreshList(card);
             NoteTitle.Focus();
@@ -379,7 +391,76 @@ public partial class MainWindow : Window
         Topmost = !Topmost; preferences.Pinned = Topmost; RefreshPin(); SavePreferences();
     }
     private void RefreshPin() { PinLabel.Text = Topmost ? "已置顶" : "置顶"; PinButton.Background = Topmost ? (Brush)FindResource("Honey") : Brushes.Transparent; }
-    private void SavePreferences() => RunUi(() => { WindowPlacement.Remember(this, preferences); preferences.Save(preferencesFile); });
+    private void SavePreferences() => RunUi(() => { if (!folded) WindowPlacement.Remember(this, preferences); preferences.Save(preferencesFile); });
+
+    private void UpdateLayoutMode()
+    {
+        if (folded) return;
+        bool single = Narrow;
+        bool showList = single && (browsing || current == null);
+        bool shortList = ActualHeight > 0 && ActualHeight < 380;
+        ListMasthead.Visibility = shortList ? Visibility.Collapsed : Visibility.Visible;
+        SidebarLayout.Margin = shortList ? new Thickness(12, 6, 12, 5) : new Thickness(16, 18, 16, 12);
+        CompactList.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+        CompactList.Content = showList ? (current == null ? "便签列表" : "返回编辑") : "便签列表";
+        Brand.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
+        PinLabel.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
+        Sidebar.Visibility = !single || showList ? Visibility.Visible : Visibility.Collapsed;
+        SideColumn.Width = showList ? new GridLength(1, GridUnitType.Star) :
+            new GridLength(single ? 0 : ActualWidth < 760 ? 190 : 245);
+        Grid.SetColumnSpan(Sidebar, showList ? 2 : 1);
+        EditorRegion.Visibility = current != null && !showList ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Visibility = current == null && !single ? Visibility.Visible : Visibility.Collapsed;
+        Sheet.Margin = ActualWidth < 760 ? new Thickness(14, 15, 14, 10) : new Thickness(30, 26, 30, 20);
+    }
+
+    private void ToggleList(object sender, RoutedEventArgs e)
+    {
+        if (!CanLeave()) return;
+        browsing = !browsing; UpdateLayoutMode();
+    }
+
+    private void ChooseListItem(object sender, MouseButtonEventArgs e)
+    {
+        if (Narrow && current != null && e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(NoteList, source) is ListBoxItem { IsSelected: true })
+        { browsing = false; UpdateLayoutMode(); }
+    }
+
+    private void ChooseListKey(object sender, KeyEventArgs e)
+    {
+        if (Narrow && e.Key == Key.Enter && current != null)
+        { browsing = false; UpdateLayoutMode(); NoteTitle.Focus(); e.Handled = true; }
+    }
+
+    private void CollapseWindow(object sender, RoutedEventArgs e)
+    {
+        if (folded || !CanLeave()) return;
+        if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+        SavePreferences();
+        folded = true;
+        Header.Visibility = Workspace.Visibility = Visibility.Collapsed;
+        FoldBar.Visibility = Visibility.Visible;
+        FoldTitle.Text = current?.Title ?? "Usagi Notes";
+        ResizeMode = ResizeMode.NoResize;
+        WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = WindowPlacement.FoldedSize.Height,
+            ResizeBorderThickness = new Thickness(0), GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false });
+        WindowPlacement.ResizeAtCurrentPosition(this, WindowPlacement.FoldedSize, WindowPlacement.FoldedSize);
+    }
+
+    private void ExpandWindow(object sender, RoutedEventArgs e) => Expand();
+
+    private void Expand()
+    {
+        if (!folded) return;
+        folded = false;
+        FoldBar.Visibility = Visibility.Collapsed;
+        Header.Visibility = Workspace.Visibility = Visibility.Visible;
+        ResizeMode = ResizeMode.CanResize;
+        WindowChrome.SetWindowChrome(this, editorChrome);
+        WindowPlacement.ResizeAtCurrentPosition(this, new Size(preferences.Width, preferences.Height), WindowPlacement.EditorMinimum);
+        UpdateLayoutMode();
+    }
     private void DragHeader(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton == MouseButton.Left && e.OriginalSource is Grid && e.LeftButton == MouseButtonState.Pressed) DragMove();
@@ -392,12 +473,12 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (CanLeave()) { SavePreferences(); Hide(); }
     }
-    internal void ShowEditor() { Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
+    internal void ShowEditor() { Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Expand(); Activate(); }
     private void Shortcut(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
-        if (e.Key == Key.N) { e.Handled = true; CreateNote(); }
-        if (e.Key == Key.F) { e.Handled = true; SearchNotes.Focus(); SearchNotes.SelectAll(); }
+        if (e.Key == Key.N) { e.Handled = true; Expand(); CreateNote(); }
+        if (e.Key == Key.F) { e.Handled = true; Expand(); browsing = Narrow; UpdateLayoutMode(); SearchNotes.Focus(); SearchNotes.SelectAll(); }
         if (e.Key == Key.S) { e.Handled = true; CanLeave(); }
     }
     private void RequestExit() { if (!CanLeave()) return; PrepareExit(); Application.Current.Shutdown(); }
@@ -407,7 +488,10 @@ public partial class MainWindow : Window
     {
         if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(new Action(() => { UpdateToday(); CheckReminders(); }));
     }
-    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => WindowPlacement.RecoverAfterDisplayChange(this, preferences)));
+    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => {
+        if (folded) WindowPlacement.ResizeAtCurrentPosition(this, WindowPlacement.FoldedSize, WindowPlacement.FoldedSize);
+        else WindowPlacement.RecoverAfterDisplayChange(this, preferences);
+    }));
     private void InvalidateAlert()
     {
         alert?.Close();

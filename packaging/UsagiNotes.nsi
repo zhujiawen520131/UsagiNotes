@@ -15,10 +15,10 @@ Var Installing
 !define MUI_ICON "..\src\UsagiNotes.App\Assets\Usagi.ico"
 !define MUI_UNICON "${MUI_ICON}"
 BrandingText "Usagi Notes"
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey /LANG=2052 "ProductName" "Usagi Notes"
 VIAddVersionKey /LANG=2052 "FileDescription" "Usagi Notes Windows x64 安装程序"
-VIAddVersionKey /LANG=2052 "FileVersion" "1.0.0"
+VIAddVersionKey /LANG=2052 "FileVersion" "1.1.0"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "Usagi Notes"
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckDestination
 !insertmacro MUI_PAGE_DIRECTORY
@@ -82,7 +82,7 @@ Section "Usagi Notes"
   IfErrors failed
   CreateShortcut "$SMPROGRAMS\Usagi Notes.lnk" "$INSTDIR\UsagiNotes.exe"
   WriteRegStr HKCU "${Key}" "DisplayName" "Usagi Notes 乌萨奇便签"
-  WriteRegStr HKCU "${Key}" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "${Key}" "DisplayVersion" "1.1.0"
   WriteRegStr HKCU "${Key}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${Key}" "DisplayIcon" "$INSTDIR\UsagiNotes.exe"
   WriteRegStr HKCU "${Key}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

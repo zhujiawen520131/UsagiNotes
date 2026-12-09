@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory)][string]$Exe, [string]$ChecksExe)
+﻿param([Parameter(Mandatory)][string]$Exe, [string]$ChecksExe, [switch]$CompactOnly, [string]$LegacyExe)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -11,6 +11,7 @@ public static class UsagiQaWindow {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
     [DllImport("user32.dll", EntryPoint="GetMonitorInfoW")] public static extern bool GetMonitorInfo(IntPtr h, ref Monitor info);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetWindowDpiAwarenessContext(IntPtr h);
     [DllImport("user32.dll")] public static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
@@ -18,6 +19,7 @@ public static class UsagiQaWindow {
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int index);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);
     [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr process);
     private delegate bool EnumWindow(IntPtr handle, IntPtr data);
@@ -130,6 +132,12 @@ function Verify-Window {
         ($work.Right-$work.Left),($work.Bottom-$work.Top),($bounds.Right-$bounds.Left),($bounds.Bottom-$bounds.Top))
 }
 try {
+    if ($CompactOnly) {
+        . (Join-Path $PSScriptRoot 'compact.ps1')
+        Test-CompactDesktop
+        $passed = $true
+        return
+    }
     $main = Start-QaApp
     Verify-Window
     $title = "初春收件箱" + [Guid]::NewGuid().ToString("N").Substring(0,8)
@@ -162,7 +170,8 @@ try {
     $hwnd = $qaProcess.MainWindowHandle
     if (([UsagiQaWindow]::GetWindowLongPtr($hwnd,-20).ToInt64() -band 8) -eq 0) { throw '置顶样式没有生效' }
     (Find-Named $main '隐藏到系统托盘').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Start-Sleep -Milliseconds 200
+    $hideWatch = [Diagnostics.Stopwatch]::StartNew()
+    while ([UsagiQaWindow]::IsWindowVisible($hwnd) -and $hideWatch.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 100 }
     if ([UsagiQaWindow]::IsWindowVisible($hwnd) -or $qaProcess.HasExited) { throw '隐藏至托盘失败' }
     $relaunch = New-Object Diagnostics.ProcessStartInfo
     $relaunch.FileName = $exePath

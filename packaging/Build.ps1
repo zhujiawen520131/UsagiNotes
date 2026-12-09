@@ -8,11 +8,11 @@ $ErrorActionPreference = 'Stop'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $output = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
-$stageRoot = [IO.Directory]::CreateDirectory((Join-Path $root 'artifacts')).FullName
+$stageRoot = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) 'UsagiNotes-build')).FullName
 $stage = [IO.Directory]::CreateDirectory((Join-Path $stageRoot ([guid]::NewGuid().ToString('N')))).FullName
 $payload = Join-Path $stage 'app'
 $project = Join-Path $root 'src\UsagiNotes.App\UsagiNotes.App.csproj'
-$version = '1.0.0'
+$version = '1.1.0'
 $prefix = "UsagiNotes-$version-win-x64"
 $utf8 = [Text.UTF8Encoding]::new($false)
 

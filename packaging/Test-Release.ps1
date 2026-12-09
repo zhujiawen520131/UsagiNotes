@@ -6,8 +6,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $parent = (Resolve-Path -LiteralPath $TestParent).Path
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
-$setup = Join-Path $release 'UsagiNotes-1.0.0-win-x64-setup.exe'
-$zip = Join-Path $release 'UsagiNotes-1.0.0-win-x64-portable.zip'
+$setup = Join-Path $release 'UsagiNotes-1.1.0-win-x64-setup.exe'
+$zip = Join-Path $release 'UsagiNotes-1.1.0-win-x64-portable.zip'
 $regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\UsagiNotes'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Usagi Notes.lnk'
 if ((Test-Path $regKey) -or (Test-Path $shortcut)) { throw 'Use a test account with no existing Usagi Notes installation.' }
